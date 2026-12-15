@@ -1,0 +1,26 @@
+version: '3.8'
+
+services:
+  futuremart_postgres:
+    image: postgres:16-alpine
+    container_name: futuremart-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-futuremart_db}
+      POSTGRES_USER: ${POSTGRES_USER:-futuremart_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-futuremart_secret_pwd}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-futuremart_admin} -d ${POSTGRES_DB:-futuremart_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
+    driver: local
