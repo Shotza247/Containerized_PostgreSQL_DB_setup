@@ -1,5 +1,25 @@
 # Audit Log
 
+## 2026-12-16 - Docs: Purpose Description & Table of Contents for Docs Over 100 Lines
+- **Type**: Docs
+- **Scope**: `README.md`; `project_docs/02_information_and_data_architecture/02_logical_data_model.md`; `project_docs/03_application_and_integration_architecture/02_mvc_operational_workflows_architecture.md`.
+- **Summary**: Added a `> **Purpose:**` blockquote and a `## Table of Contents` (linking `##` and `###` headings with GitHub-style anchors) near the top of every Markdown doc longer than 100 lines, so coding agents can orient quickly. Docs of 100 lines or fewer were left unchanged; `AUDIT_LOG.md` was excluded as a log file.
+- **Verification**: Scripted check that every TOC anchor resolves to a real heading outside code fences (19 links, 0 broken) and that every `.md` file over 100 lines (excluding `AUDIT_LOG.md`) has a TOC. Docs-only change; no code or tests affected.
+
+
+## 2026-12-16 - Feature: OpenLineage & Marquez Integration for Data Lineage, Tracing & Governance
+- **Type**: Feature / Architecture
+- **Scope**: `docker-compose.yml`, `utils/lineage.py` (new), `utils/config.py`, `seed/seed_data.py`, `controllers/order_controller.py`, `tests/test_lineage.py` (new), `.env.example`, `README.md`, `project_docs/04_technical_and_infrastructure_architecture/02_data_governance_and_security.md`.
+- **Summary**: Integrated Marquez and the OpenLineage standard into FutureMart's architecture to establish automated data governance, lineage tracing, and pipeline observability from Day 1:
+  1. **Containerized Marquez Stack (`docker-compose.yml`)**: Added `marquez-db` (PostgreSQL 15 metadata backend on port 5433), `marquez-api` (OpenLineage ingestion backend on ports 5000/5001), and `marquez-web` (Web UI dashboard on port 3000) interconnected via the `futuremart_net` bridge network.
+  2. **OpenLineage Client Module (`utils/lineage.py`)**: Built a zero-dependency OpenLineage event emitter implementing standard `RunEvent` payloads (`START`, `COMPLETE`, `FAIL`), dataset schema facets, documentation facets, error facets, and safe fallback if Marquez is unreachable.
+  3. **Workflow Lineage Instrumentation**:
+     - `seed/seed_data.py`: Emits lineage for job `seed_futuremart_oltp_data` producing datasets across `party.*`, `catalog.*`, and `inventory.*`.
+     - `controllers/order_controller.py`: Emits lineage for job `process_customer_checkout` consuming `catalog.product` and `inventory.inventory` and producing `sales.customer_order`, `sales.order_item`, `finance.payment`, `sales.shipment`, and `party.loyalty_transaction`.
+  4. **Automated Test Suite (`tests/test_lineage.py`)**: Added 6 tests validating ISO timestamp formatting, schema facet creation, event payload compliance, mock HTTP emission (201 Created), and safe failure on connection timeout.
+  5. **Governance Documentation**: Updated `project_docs/04_technical_and_infrastructure_architecture/02_data_governance_and_security.md` with lineage topology, service port references, and the incremental governance roadmap.
+- **Verification**: Executed `python -m unittest discover -s tests` (17/17 tests passing in 3.3s) and verified Docker Compose service definitions.
+
 ## 2026-12-16 - Docs: Complete Enterprise Architecture & Repository Documentation Alignment
 - **Type**: Docs
 - **Scope**: `README.md`, `project_docs/README.md`, `AUDIT_LOG.md`.

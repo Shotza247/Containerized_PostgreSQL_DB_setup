@@ -2,6 +2,15 @@
 
 > **Purpose:** Detailed architectural specification and visual workflow diagrams for the MVC application layer, Repository data-access patterns, and core transactional business operations across the FutureMart OLTP system.
 
+## Table of Contents
+
+- [1. High-Level Layered Architecture & Component Topology](#1-high-level-layered-architecture--component-topology)
+- [2. Key Operational Workflows Built into the MVC Layer](#2-key-operational-workflows-built-into-the-mvc-layer)
+  - [2.1 Workflow 1: Customer Onboarding & Loyalty Enrolment](#21-workflow-1-customer-onboarding--loyalty-enrolment)
+  - [2.2 Workflow 2: Catalog Provisioning & Multi-Location Stock Allocation](#22-workflow-2-catalog-provisioning--multi-location-stock-allocation)
+  - [2.3 Workflow 3: Atomic Order-to-Cash (O2C) Checkout & Concurrency Control](#23-workflow-3-atomic-order-to-cash-o2c-checkout--concurrency-control)
+  - [2.4 Workflow 4: Concurrency & Insufficient Stock Rollback Guard](#24-workflow-4-concurrency--insufficient-stock-rollback-guard)
+
 ---
 
 ## 1. High-Level Layered Architecture & Component Topology

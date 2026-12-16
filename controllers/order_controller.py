@@ -11,6 +11,7 @@ from repositories.catalog_repo import CatalogRepository
 from repositories.finance_repo import FinanceRepository
 from repositories.party_repo import PartyRepository
 from utils.logging_config import logger
+from utils.lineage import default_emitter, build_dataset_object
 
 
 class InsufficientStockError(Exception):
@@ -37,7 +38,7 @@ class OrderController:
         provider_reference: Optional[str] = "AUTH-PROV-1001",
     ) -> Dict[str, Any]:
         """
-        Executes an atomic checkout transaction:
+        Executes an atomic checkout transaction with OpenLineage tracking:
         1. Validates channel & origin location constraints.
         2. Pessimistically locks stock rows (SELECT ... FOR UPDATE) and reserves stock.
         3. Creates CustomerOrder and OrderItem records.
@@ -51,6 +52,25 @@ class OrderController:
 
         if purchase_channel == "STORE" and not location_id:
             raise ValueError("Store orders require a valid origin location ID.")
+
+        # Lineage Datasets
+        lineage_inputs = [
+            build_dataset_object("catalog.product", description="Product pricing and active status"),
+            build_dataset_object("inventory.inventory", description="Location inventory availability"),
+        ]
+        lineage_outputs = [
+            build_dataset_object("sales.customer_order", description="Confirmed customer order header"),
+            build_dataset_object("sales.order_item", description="Confirmed order line items"),
+            build_dataset_object("finance.payment", description="Captured order payment record"),
+            build_dataset_object("sales.shipment", description="Generated dispatch shipment"),
+            build_dataset_object("party.loyalty_transaction", description="Loyalty points reward ledger entry"),
+        ]
+        run_id = default_emitter.start_job(
+            job_name="process_customer_checkout",
+            inputs=lineage_inputs,
+            outputs=lineage_outputs,
+            job_description="Synchronous atomic checkout transaction: lock, reserve, capture payment, fulfill stock, and earn points",
+        )
 
         try:
             order_items_to_create: List[OrderItem] = []
@@ -152,6 +172,12 @@ class OrderController:
 
             # 7. Commit atomic transaction
             self.connection.commit()
+            default_emitter.complete_job(
+                job_name="process_customer_checkout",
+                run_id=run_id,
+                inputs=lineage_inputs,
+                outputs=lineage_outputs,
+            )
             logger.info(
                 "Order #%s placed successfully. Total: %s %s. Payment ID: %s. Shipment ID: %s.",
                 saved_order.order_id,
@@ -173,6 +199,13 @@ class OrderController:
 
         except Exception as e:
             self.connection.rollback()
+            default_emitter.fail_job(
+                job_name="process_customer_checkout",
+                run_id=run_id,
+                error_message=str(e),
+                inputs=lineage_inputs,
+                outputs=lineage_outputs,
+            )
             logger.error("Checkout transaction aborted and rolled back: %s", str(e))
             raise
 

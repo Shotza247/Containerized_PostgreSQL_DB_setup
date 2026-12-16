@@ -2,6 +2,22 @@
 
 Enterprise-grade, multi-schema OLTP transactional database and application layer for FutureMart, built with PostgreSQL, Docker Compose, and Python using the MVC architecture and Repository pattern.
 
+> **Purpose:** Entry point for the FutureMart OLTP repository. Covers the architecture overview and schema layout, the directory structure, and step-by-step setup (container, Python environment, seeding, demo run, test suites), with links to the detailed documents in `project_docs/`. Start here for how to run or verify the system; use `project_docs/` for design rationale.
+
+## Table of Contents
+
+- [Architecture Overview](#architecture-overview)
+  - [Key Architectural Characteristics](#key-architectural-characteristics)
+- [Directory Structure](#directory-structure)
+- [Getting Started](#getting-started)
+  - [1. Prerequisites](#1-prerequisites)
+  - [2. Start the PostgreSQL & Marquez Containers](#2-start-the-postgresql--marquez-containers)
+  - [3. Environment & Python Setup](#3-environment--python-setup)
+  - [4. Seed the Database](#4-seed-the-database)
+  - [5. Run the Application Demo](#5-run-the-application-demo)
+  - [6. Run the Test Suites](#6-run-the-test-suites)
+- [Architecture Documentation](#architecture-documentation)
+
 ---
 
 ## Architecture Overview
@@ -79,6 +95,7 @@ Containerized_PostgreSQL_DB_setup/
 ├── utils/                        # Shared DB connection & logging utilities
 │   ├── DB_SetUp.py
 │   ├── config.py
+│   ├── lineage.py                # OpenLineage & Marquez lineage emitter
 │   └── logging_config.py
 ├── .env.example                  # Environment configuration template
 ├── AUDIT_LOG.md                  # Project development audit log
@@ -96,8 +113,8 @@ Containerized_PostgreSQL_DB_setup/
 - [Docker](https://www.docker.com/) or [Podman](https://podman.io/) with Docker/Podman Compose
 - Python 3.10+
 
-### 2. Start the PostgreSQL Container
-Start the PostgreSQL container with Compose. The schema DDL in `sql/migrations/` is automatically mounted and executed on first startup:
+### 2. Start the PostgreSQL & Marquez Containers
+Start the FutureMart database and Marquez data lineage stack with Compose:
 
 **Using Docker:**
 ```powershell
@@ -108,8 +125,14 @@ docker compose ps
 **Using Podman:**
 ```powershell
 podman compose up -d
-podman ps --filter "name=futuremart-postgres"
+podman ps
 ```
+
+#### Service URLs & Ports
+- **PostgreSQL Database**: `localhost:5432` (`futuremart_db`)
+- **Marquez Web UI**: [`http://localhost:3000`](http://localhost:3000) (Interactive lineage graphs and job health)
+- **Marquez API**: `http://localhost:5000` (OpenLineage endpoint: `/api/v1/lineage`)
+- **Marquez Admin**: `http://localhost:5001`
 
 #### Useful Container & Database Commands
 | Action | Docker Command | Podman Command |
@@ -117,9 +140,10 @@ podman ps --filter "name=futuremart-postgres"
 | **Interactive psql Shell** | `docker exec -it futuremart-postgres psql -U futuremart_admin -d futuremart_db` | `podman exec -it futuremart-postgres psql -U futuremart_admin -d futuremart_db` |
 | **Verify Schema Tables** | `docker exec -it futuremart-postgres psql -U futuremart_admin -d futuremart_db -c "\dt (*.*)"` | `podman exec -it futuremart-postgres psql -U futuremart_admin -d futuremart_db -c "\dt (*.*)"` |
 | **View Container Logs** | `docker logs -f futuremart-postgres` | `podman logs -f futuremart-postgres` |
+| **View Marquez Logs** | `docker logs -f marquez-api` | `podman logs -f marquez-api` |
 | **Check Health Status** | `docker exec -it futuremart-postgres pg_isready -U futuremart_admin -d futuremart_db` | `podman exec -it futuremart-postgres pg_isready -U futuremart_admin -d futuremart_db` |
 | **Inspect Environment** | `docker exec -it futuremart-postgres env` | `podman exec -it futuremart-postgres env` |
-| **Stop Container** | `docker compose down` | `podman compose down` |
+| **Stop Containers** | `docker compose down` | `podman compose down` |
 
 ### 3. Environment & Python Setup
 Set up your Python virtual environment and install the required dependencies:
