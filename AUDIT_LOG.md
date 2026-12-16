@@ -1,5 +1,15 @@
 # Audit Log
 
+## 2026-12-16 - Security: Password rotation and removal of default password fallback
+- **Type**: Security / Chore
+- **Scope**: `docker-compose.yml`, `.env` (local, gitignored), `.gitattributes` (new); follow-up to commit `7d4d065`.
+- **Summary**:
+  1. **Rotated** the `futuremart_admin` password in the running container (`ALTER ROLE`) and in the local `.env` (`DB_PASSWORD` and `POSTGRES_PASSWORD`). The old default is rejected; the new one is accepted over TCP.
+  2. **Fixed regression**: commit `7d4d065` still shipped `POSTGRES_PASSWORD` with a `futuremart_secret_pwd` fallback in `docker-compose.yml`. It now uses `:?` and compose fails fast when the variable is missing.
+  3. **Line endings**: added `.gitattributes` (`* text=auto eol=lf`). Index content was already LF, so no files were renormalised and no code changed. Removes the CRLF warnings on Windows.
+- **Known follow-ups (deferred to a `002_*.sql` migration)**: loyalty transactions can reference an order owned by a different customer; foreign keys have no explicit `ON DELETE` rules. `001` is unchanged because init scripts only run on an empty volume.
+- **Manual action required**: `mysecret061` (the old SQLTools password) is in git history and on `origin/main`. It was never the FutureMart role password; rotate it wherever else it is used (the local `postgres` container).
+- **Verification**: `python -m unittest discover -s tests` 17/17 passing; `tests/run_sql_tests.ps1` passing against the live container; config fails fast when `DB_PASSWORD` is unset; compose fails when `POSTGRES_PASSWORD` is unset.
 ## 2026-12-16 - Docs: Purpose Description & Table of Contents for Docs Over 100 Lines
 - **Type**: Docs
 - **Scope**: `README.md`; `project_docs/02_information_and_data_architecture/02_logical_data_model.md`; `project_docs/03_application_and_integration_architecture/02_mvc_operational_workflows_architecture.md`.

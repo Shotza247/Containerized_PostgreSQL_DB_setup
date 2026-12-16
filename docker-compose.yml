@@ -8,7 +8,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-futuremart_db}
       POSTGRES_USER: ${POSTGRES_USER:-futuremart_admin}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-futuremart_secret_pwd}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
       PGDATA: /var/lib/postgresql/data/pgdata
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
