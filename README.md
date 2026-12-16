@@ -1,138 +1,191 @@
-To run PostgreSQL inside a Docker container instead of installing it directly onto your operating system, follow these steps.
+# FutureMart Containerized PostgreSQL OLTP System
 
-## 1. Run the PostgreSQL Container
-Open your terminal and run the following command. This will automatically pull the official image and start the database:
+Enterprise-grade, multi-schema OLTP transactional database and application layer for FutureMart, built with PostgreSQL, Docker Compose, and Python using the MVC architecture and Repository pattern.
 
-docker run --name my-postgres -e POSTGRES_PASSWORD=mysecretpassword -p 5432:5432 -d postgres
+---
 
-## 2. Breakdown of the Command
+## Architecture Overview
 
-* --name my-postgres: Names your container my-postgres so it is easy to reference later.
-* -e POSTGRES_PASSWORD=mysecretpassword: Sets your mandatory database password. Change mysecretpassword to whatever you prefer.
-* -p 5432:5432: Maps port 5432 from inside the container to port 5432 on your local machine.
-* -d: Runs the container in the background (detached mode).
-* postgres: Uses the latest official PostgreSQL image from Docker Hub.
+The system implements the approved 13-entity relational model segregated across five domain schemas to enforce security isolation and clean domain boundaries:
 
-## 3. Connect to Your Database
-To connect to the database command line (psql) inside your running container, run:
+```mermaid
+graph TD
+    subgraph Client_MVC [Application Layer - MVC & Repository Pattern]
+        CTRL[Controllers<br/>Customer, Catalog, Inventory, Order]
+        REPO[Repositories<br/>Party, Catalog, Inventory, Sales, Finance]
+        MODELS[Domain Models<br/>Typed Dataclasses & Invariants]
+        CTRL --> REPO --> MODELS
+    end
 
-```
-docker exec -it my-postgres psql -U postgres
-```
+    subgraph PostgreSQL_Container [Containerized PostgreSQL 16 Engine]
+        SCH_PARTY[(party<br/>customer, loyalty_*)]
+        SCH_CATALOG[(catalog<br/>product, category, supplier)]
+        SCH_INVENTORY[(inventory<br/>location, inventory - SELECT FOR UPDATE)]
+        SCH_SALES[(sales<br/>customer_order, order_item, shipment)]
+        SCH_FINANCE[(finance<br/>payment)]
+    end
 
-Learn more at https://docs.docker.com/go/debug-cli/ then:
-
-```
-docker debug my-postgres
-```
-postgresdb container logs:
-
-```
-docker logs my-postgresdb 
-```
-
-check container is up on docker.
-```
-docker ps   
+    REPO --> SCH_PARTY
+    REPO --> SCH_CATALOG
+    REPO --> SCH_INVENTORY
+    REPO --> SCH_SALES
+    REPO --> SCH_FINANCE
 ```
 
-output:
-CONTAINER ID   IMAGE      COMMAND                 CREATED       STATUS            PORTS                        NAMES
-aa0ac00822ce   postgres   "docker-entrypoint.s…"   5 hours ago   Up About an hour   0.0.0.0:5432->5432/tcp, [::]:5432->5432/tcp my-postgresdb
+### Key Architectural Characteristics
+- **Multi-Schema Partitioning**: Domain tables organized into `party`, `catalog`, `inventory`, `sales`, and `finance`.
+- **Pessimistic Concurrency Control**: Uses row-level locking (`SELECT ... FOR UPDATE` via `InventoryRepository.get_inventory_for_update`) during checkout to eliminate race conditions and stock overdrafts.
+- **Atomic Transaction Boundaries**: Single-transaction checkout workflow orchestrating stock reservation $\rightarrow$ order placement $\rightarrow$ payment capture $\rightarrow$ stock fulfillment $\rightarrow$ shipment creation $\rightarrow$ loyalty point allocation.
+- **Repository Pattern**: Strict encapsulation of database queries and parameterized SQL statements.
 
-To exit the database command line, type \q and hit Enter.
-## 4. Manage the Container
+---
 
-* Stop the database: docker stop my-postgres
-* Start it again: docker start my-postgres
-* Check if it is running: docker ps [7, 8] 
+## Directory Structure
 
-Would you like help setting up a persistent storage folder so your data isn't lost if the container is deleted, or would you like a Docker Compose file to manage it alongside a management tool like pgAdmin?
+```
+Containerized_PostgreSQL_DB_setup/
+├── controllers/                  # Business logic & transaction orchestration
+│   ├── catalog_controller.py
+│   ├── customer_controller.py
+│   ├── inventory_controller.py
+│   └── order_controller.py
+├── models/                       # Typed domain entities & data contracts
+│   ├── catalog.py
+│   ├── finance.py
+│   ├── inventory.py
+│   ├── party.py
+│   └── sales.py
+├── repositories/                 # Data access layer with parameterized SQL
+│   ├── catalog_repo.py
+│   ├── finance_repo.py
+│   ├── inventory_repo.py
+│   ├── party_repo.py
+│   └── sales_repo.py
+├── seed/                         # Idempotent database seeder
+│   └── seed_data.py
+├── sql/
+│   └── migrations/               # PostgreSQL schema DDL (auto-run on init)
+│       └── 001_futuremart_oltp_schema.sql
+├── project_docs/                 # Comprehensive architecture & design docs
+│   ├── 01_business_architecture_and_requirements/
+│   ├── 02_information_and_data_architecture/
+│   ├── 03_application_and_integration_architecture/
+│   └── 04_technical_and_infrastructure_architecture/
+├── tests/                        # Automated unit & integration tests
+│   └── test_oltp_mvc.py
+├── utils/                        # Shared DB connection & logging utilities
+│   ├── DB_SetUp.py
+│   ├── config.py
+│   └── logging_config.py
+├── .env.example                  # Environment configuration template
+├── AUDIT_LOG.md                  # Project development audit log
+├── docker-compose.yml            # Containerized PostgreSQL service definition
+├── main.py                       # Application execution entry point
+├── requirements.txt              # Python dependencies
+└── README.md
+```
 
-# set up a local environment for our dependencies and liabraries:
-py -m venv .venv  
+---
 
-## Option 1: Temporarily allow scripts (recommended):
-Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+## Getting Started
 
+### 1. Prerequisites
+- [Docker](https://www.docker.com/) or [Podman](https://podman.io/) with Docker/Podman Compose
+- Python 3.10+
+
+### 2. Start the PostgreSQL Container
+Start the PostgreSQL container with Compose. The schema DDL in `sql/migrations/` is automatically mounted and executed on first startup:
+
+**Using Docker:**
+```powershell
+docker compose up -d
+docker compose ps
+```
+
+**Using Podman:**
+```powershell
+podman compose up -d
+podman ps --filter "name=futuremart-postgres"
+```
+
+#### Useful Container & Database Commands
+| Action | Docker Command | Podman Command |
+| :--- | :--- | :--- |
+| **Interactive psql Shell** | `docker exec -it futuremart-postgres psql -U futuremart_admin -d futuremart_db` | `podman exec -it futuremart-postgres psql -U futuremart_admin -d futuremart_db` |
+| **Verify Schema Tables** | `docker exec -it futuremart-postgres psql -U futuremart_admin -d futuremart_db -c "\dt (*.*)"` | `podman exec -it futuremart-postgres psql -U futuremart_admin -d futuremart_db -c "\dt (*.*)"` |
+| **View Container Logs** | `docker logs -f futuremart-postgres` | `podman logs -f futuremart-postgres` |
+| **Check Health Status** | `docker exec -it futuremart-postgres pg_isready -U futuremart_admin -d futuremart_db` | `podman exec -it futuremart-postgres pg_isready -U futuremart_admin -d futuremart_db` |
+| **Inspect Environment** | `docker exec -it futuremart-postgres env` | `podman exec -it futuremart-postgres env` |
+| **Stop Container** | `docker compose down` | `podman compose down` |
+
+### 3. Environment & Python Setup
+Set up your Python virtual environment and install the required dependencies:
+
+```powershell
+# Create virtual environment
+python -m venv .venv
+
+# Activate virtual environment (Windows PowerShell)
 .\.venv\Scripts\Activate.ps1
 
-## Option 2: Bypass the policy for just this PowerShell session
-If you don't want to change your execution policy permanently:
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-
-- Then:
-
-```
-.\.venv\Scripts\Activate.ps1
+# Install dependencies
+pip install -r requirements.txt
 ```
 
-## Then install the PostgreSQL driver:
-- Your requirements.txt will look something like:
-
-```
-psycopg2-binary==2.9.x
+*(Optional)* Copy `.env.example` to `.env` if custom connection parameters are required:
+```powershell
+Copy-Item .env.example .env
 ```
 
-or, if using psycopg 3:
+### 4. Seed the Database
+Run the idempotent seeder to populate sample customers, categories, suppliers, catalog products, locations, and multi-location stock levels:
 
-```
--> psycopg[binary]==3.x.x
-```
-
-or run:
-
-```
-pip freeze > requirements.txt
+```powershell
+python -m seed.seed_data
 ```
 
-or
+### 5. Run the Application Demo
+Execute the main entrypoint to see the MVC controllers, inventory locking, checkout workflow, and rollback safety in action:
 
-```
-pip install -r requirements.txt 
-```
-
-Verify the installed version:
-
-```
-py -c "import psycopg2; print(psycopg2.__version__)"as
+```powershell
+python main.py
 ```
 
-If you wnat to Step out of the local environment
-(optional not necessary if not intalling anything outside your env):
+### 6. Run the Test Suites
 
-```
-deactivate
-```
+#### A. Automated Python Unit & Integration Tests
 
-Run these:
+Execute the Python test suite (including pre-flight schema, seeding, and MVC workflow tests):
 
-```
-1. py config.py   
-2. py logging_config.py 
-3. py DB_SetUp.py  
-4. py Postgres_SetUp.py 
+```powershell
+python -m unittest discover -s tests
 ```
 
-Run the select statement
+#### B. Direct SQL Database Validation Script
 
-```
-5. select * from test_users;
-```
+Execute the comprehensive SQL integration test suite directly against the running PostgreSQL container:
 
-Drop the test_users table:
+**Using PowerShell Test Runner:**
 
-```
-drop table if exists test_users;
+```powershell
+.\tests\run_sql_tests.ps1
 ```
 
-After that i added a new file called DBOps:
-This will run our DB operations like getting the version creating tables, insert, updates, deletes, and many more.
+**Or Executing Directly via Terminal:**
 
-Rerun this:
-- py DB_SetUp.py
-- py DBOps.py
-- py Postgres_SetUp.py 
+```powershell
+# Run the FutureMart OLTP validation tests (rolls back automatically upon completion)
+Get-Content "tests/FutureMart OLTP Validation Tests.sql" | podman exec -i futuremart-postgres psql -U futuremart_admin -d futuremart_db
+```
 
-with everything updated, we rerun:
-py Postgres_SetUp.py
+---
+
+## Architecture Documentation
+
+Detailed enterprise architecture documents are located in [`project_docs/`](project_docs/README.md):
+
+- [Business Architecture & Merger Context](project_docs/01_business_architecture_and_requirements/01_merger_context_and_business_drivers.md)
+- [Conceptual Data Model](project_docs/02_information_and_data_architecture/01_conceptual_data_model.md)
+- [Logical Data Model & 13-Entity ERD](project_docs/02_information_and_data_architecture/02_logical_data_model.md)
+- [Integration & Event Flows](project_docs/03_application_and_integration_architecture/01_integration_and_event_flows.md)
+- [PostgreSQL OLTP Database Architecture](project_docs/04_technical_and_infrastructure_architecture/01_oltp_database_architecture.md)

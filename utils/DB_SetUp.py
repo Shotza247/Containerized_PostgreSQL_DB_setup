@@ -5,26 +5,11 @@ from utils.logging_config import logger
 
 
 def connect():
-    connection = None
-    cursor = None
-
     try:
-        logger.info("Connecting to PostgreSQL...")
-
+        logger.info("Connecting to PostgreSQL (%s:%s/%s)...", DB_CONFIG["host"], DB_CONFIG["port"], DB_CONFIG["database"])
         connection = psycopg2.connect(**DB_CONFIG)
-
-        logger.info("Connection successful.")
-
+        logger.info("Database connection established successfully.")
         return connection
-
     except Exception:
-        logger.exception("Database operation failed.")
-
-        if connection:
-            connection.rollback()
-
+        logger.exception("Database connection failed.")
         raise
-
-    finally:
-        if cursor:
-            cursor.close()

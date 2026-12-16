@@ -54,6 +54,8 @@ flowchart TD
   - `03_source_to_target_and_data_migration.md`: Field-level transformation and harmonization mapping.
 - [`03_application_and_integration_architecture/`](./03_application_and_integration_architecture/01_integration_and_event_flows.md)
   - `01_integration_and_event_flows.md`: Synchronous vs asynchronous messaging and integration architecture.
+  - `02_mvc_operational_workflows_architecture.md`: MVC layered topology and sequence diagrams for customer onboarding, stock allocation, and atomic checkout.
+  - `03_mvc_design_pattern_rationale.md`: Production rationale, separation of concerns, transaction boundaries, and comparative architectural analysis for MVC.
 - [`04_technical_and_infrastructure_architecture/`](./04_technical_and_infrastructure_architecture/01_oltp_database_architecture.md)
   - `01_oltp_database_architecture.md`: Containerized PostgreSQL setup, schema segregation, indexing, and storage.
   - `02_data_governance_and_security.md`: Data classification, RBAC policies, and auditability.

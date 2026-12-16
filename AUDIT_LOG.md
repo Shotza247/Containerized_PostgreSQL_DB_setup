@@ -1,5 +1,89 @@
 # Audit Log
 
+## 2026-12-16 - Refactor/Test: Consolidated Single-File SQL Integration & Validation Suite
+- **Type**: Refactor / Test
+- **Scope**: `tests/FutureMart OLTP Validation Tests.sql` (retained & verified); removed `tests/01_verify_schema_and_tables.sql` and `tests/02_verify_data_and_constraints.sql`; updated `tests/run_sql_tests.ps1` and `README.md`.
+- **Summary**: Consolidated database integration and constraint tests into a single, unified transactional validation script (`tests/FutureMart OLTP Validation Tests.sql`):
+  1. **Consolidated Test Scope**: Runs prerequisite row checks, multi-payment guest order creation, duplicate inventory protection, negative inventory check, excess stock reservation rejection, duplicate product-supplier pair rejection, optional loyalty accounts, duplicate loyalty account rejection, invalid order item quantity check, and foreign key integrity checks.
+  2. **Non-Persistent Execution**: Executes inside an isolated transaction ending in `ROLLBACK`, leaving zero residual data artifacts in the database.
+  3. **Runner & Docs Sync**: Updated `tests/run_sql_tests.ps1` and `README.md` to execute the single validation file directly against Podman or Docker.
+- **Verification**: Executed `.\tests\run_sql_tests.ps1` (10/10 tests PASS, 0 failures) and `python -m unittest discover -s tests` (11/11 tests passing).
+
+## 2026-12-16 - Docs: MVC Design Pattern Production Rationale & ADR Documentation
+- **Type**: Documentation
+- **Scope**: `project_docs/03_application_and_integration_architecture/03_mvc_design_pattern_rationale.md` (new); `project_docs/README.md`.
+- **Summary**: Authored comprehensive architectural rationale and Architectural Decision Record (ADR) analyzing why the Model-View-Controller (MVC) + Repository pattern was chosen for FutureMart's production OLTP core:
+  1. **Core Architectural Pillars**: Detailed breakdown of Separation of Concerns, isolated ACID transaction boundaries, sub-millisecond mock testing, multi-channel client reusability (POS/Web/Mobile/CLI), and cross-functional engineering velocity.
+  2. **Pattern Comparison Matrix**: Comparative analysis contrasting MVC + Repository pattern against Monolithic Procedural scripts and coupled Active Record ORMs.
+  3. **Codebase Component Mapping**: Explicit architectural tracing from Domain Models (`models/`), Repositories (`repositories/`), Controllers (`controllers/`), to Views/Runners (`main.py`).
+- **Verification**: Verified markdown formatting and cross-document links.
+
+## 2026-12-16 - Docs: MVC Operational Workflows Architecture & Visual Design Diagrams
+- **Type**: Documentation
+- **Scope**: `project_docs/03_application_and_integration_architecture/02_mvc_operational_workflows_architecture.md` (new); `project_docs/README.md`.
+- **Summary**: Created comprehensive architectural documentation containing detailed Mermaid diagrams for the MVC application layer and key operational workflows:
+  1. **Component Topology**: End-to-end mapping from client interfaces through Controllers, Repositories, Domain Models, and PostgreSQL domain schemas (`party`, `catalog`, `inventory`, `sales`, `finance`).
+  2. **Customer Onboarding Sequence**: Sequence diagram for registration, case-insensitive email validation, and loyalty account setup.
+  3. **Catalog & Stock Allocation Flow**: Visual flow for category/product creation, supplier linking, and multi-location stock level upserting.
+  4. **Atomic Checkout Sequence**: Full sequence diagram illustrating pessimistic row locking (`SELECT ... FOR UPDATE`), stock reservation, order/item creation, payment capture, fulfillment deduction, shipment dispatch, and loyalty point accrual with rollback safety.
+  5. **Concurrency & Rollback State Machine**: State diagram for inventory overdraft prevention and transactional consistency.
+- **Verification**: Verified markdown rendering and Mermaid syntax.
+
+## 2026-12-16 - Test: Added Guest Checkout Transaction & Payment Column Verification
+- **Type**: Test
+- **Scope**: `tests/01_verify_schema_and_tables.sql`, `tests/02_verify_data_and_constraints.sql`, `tests/test_seed_data.py`.
+- **Summary**: Integrated additional test queries for column specifications and guest order transactions:
+  1. **Payment Schema Inspection**: Added `information_schema.columns` verification for `finance.payment` validating column names, types (`numeric`, `bigint`, `timestamptz`), nullability, and defaults in both SQL and Python test suites.
+  2. **Anonymous / Guest Checkout**: Added atomic transaction test in `tests/02_verify_data_and_constraints.sql` and `tests/test_seed_data.py` inserting a guest order with `customer_id = NULL` on the `'WEB'` channel and verifying safe rollback.
+  3. **Store Order Location Guard**: Added check constraint validation confirming `purchase_channel = 'STORE'` requires a non-null `origin_location_id`.
+- **Verification**: Executed `.\tests\run_sql_tests.ps1` and `python -m unittest discover -s tests` (11/11 tests passing).
+
+## 2026-12-16 - Feature/Test: Standalone SQL Database Verification Scripts and Runner
+- **Type**: Feature / Test
+- **Scope**: `tests/01_verify_schema_and_tables.sql`, `tests/02_verify_data_and_constraints.sql`, `tests/run_sql_tests.ps1`, `README.md`.
+- **Summary**: Created standalone, reproducible SQL test scripts and a runner under `tests/` so users can run direct database verification tests from their terminals:
+  1. **Schema & Object Integrity (`tests/01_verify_schema_and_tables.sql`)**: Validates the 6 domain schemas, asserts exactly 13 base tables exist, and verifies foreign keys and `trg_set_updated_at` triggers.
+  2. **Data & Constraint Verification (`tests/02_verify_data_and_constraints.sql`)**: Asserts minimum seeded row counts, validates multi-location inventory invariants, and actively tests constraint exceptions (case-insensitive email uniqueness, negative price check, stock overdraft guard, line discount guard).
+  3. **SQL Test Runner (`tests/run_sql_tests.ps1`)**: Automated cross-platform runner supporting Podman and Docker for zero-friction test execution.
+  4. **Documentation**: Updated `README.md` with instructions on running the SQL test suites.
+- **Verification**: Executed `.\tests\run_sql_tests.ps1` with 100% passing database assertions.
+
+## 2026-12-16 - Test: Pre-flight Database Schema & Seeder Test Suite
+- **Type**: Test
+- **Scope**: `tests/test_seed_data.py` (new)
+- **Summary**: Implemented pre-flight and seeding test coverage to validate database prerequisites before application data-access tests run:
+  1. **Unit Test (`TestSeedDatabaseUnit`)**: Validates SQL execution order, mapping queries, and transaction commit using mock connection and cursor.
+  2. **Schema Pre-flight (`TestDatabasePreflightAndSeeding.test_01_schema_tables_exist`)**: Verifies the presence of all 13 required relational tables across `party`, `catalog`, `inventory`, `sales`, and `finance`.
+  3. **Data Seeding & Verification (`test_02_idempotent_seeding_and_row_counts`)**: Verifies baseline row counts for customer, loyalty, category, supplier, product, location, and multi-location inventory records.
+  4. **Idempotency Guard (`test_03_seeding_idempotency`)**: Verifies that re-executing the seeder executes cleanly without duplicate constraint violations.
+- **Verification**: Executed `python -m unittest discover -s tests` with 9/9 passing tests.
+
+## 2026-12-16 - Docs: Add Useful Container & DB Management Commands to README
+- **Type**: Docs
+- **Scope**: `README.md`
+- **Summary**: Added detailed container and database management commands for both Docker and Podman environments, including interactive psql shell access, schema table verification, live log streaming, health check commands, and container teardown.
+- **Verification**: Verified commands against active Podman container `futuremart-postgres`.
+
+## 2026-12-15 - Refactor: Project Structure Cleanup & Configuration Hardening
+- **Type**: Refactor
+- **Scope**: Removed `SQL_Scripts/`, `Repository/`, `Postgres_SetUp.py`, `.vscode/*.json`; Added `.env.example`; Hardened `utils/config.py`, `utils/DB_SetUp.py`, and `README.md`.
+- **Summary**: Cleaned up legacy prototype files and consolidated the project layout around the approved multi-schema MVC architecture:
+  1. **Purged Legacy Code**: Removed deprecated prototype SQL scripts (`SQL_Scripts/`), duplicate prototype directory (`Repository/`), and standalone test scripts (`Postgres_SetUp.py`).
+  2. **Configuration Hardening**: Added fallback defaults in `utils/config.py` matching `docker-compose.yml` (`futuremart_db`, `futuremart_admin`, port 5432) and added `.env.example`.
+  3. **Documentation Upgrade**: Rewrote `README.md` to reflect the multi-schema architecture, directory layout, Docker Compose startup, and test suite execution.
+- **Verification**: Executed `python -m unittest discover -s tests` with 5/5 passing unit tests.
+
+## 2026-12-15 - Feature: FutureMart OLTP Domain Models, Repositories, Controllers & Seeder
+- **Type**: Feature
+- **Scope**: `models/` (`party.py`, `catalog.py`, `inventory.py`, `sales.py`, `finance.py`, `__init__.py`); `repositories/` (`party_repo.py`, `catalog_repo.py`, `inventory_repo.py`, `sales_repo.py`, `finance_repo.py`, `__init__.py`); `controllers/` (`customer_controller.py`, `catalog_controller.py`, `inventory_controller.py`, `order_controller.py`, `__init__.py`); `seed/seed_data.py`; `main.py`; `tests/test_oltp_mvc.py`.
+- **Summary**: Implemented the complete FutureMart OLTP application layer adhering to the Repository pattern and MVC architecture across all five domain schemas (`party`, `catalog`, `inventory`, `sales`, `finance`):
+  1. **Domain Models**: Typed Python dataclasses representing all 13 schema entities with calculated domain properties (`available_quantity`, `line_total`, `total_amount`).
+  2. **Repository Layer**: Parameterized SQL data-access classes supporting CRUD operations, composite key lookups, and pessimistic row locking (`SELECT ... FOR UPDATE` via `get_inventory_for_update`).
+  3. **Controller Layer**: Encapsulated business logic including customer registration with automatic loyalty account creation, catalog and stock management, and atomic checkout transactions (locking stock $\rightarrow$ creating order $\rightarrow$ capturing payment $\rightarrow$ fulfilling inventory $\rightarrow$ generating shipment $\rightarrow$ awarding loyalty points).
+  4. **Idempotent Seeder**: `seed/seed_data.py` populates baseline customers, categories, suppliers, active products, DC/store locations, and multi-location inventory levels using `ON CONFLICT DO NOTHING / UPDATE`.
+  5. **Runner & Test Suite**: `main.py` entrypoint and comprehensive unit test suite in `tests/test_oltp_mvc.py` validating domain calculations, controller orchestration, and rollback upon insufficient stock.
+- **Verification**: Executed `python -m unittest discover -s tests` with 5/5 passing unit tests.
+
 ## 2026-12-14 - Feature: FutureMart OLTP DDL (Phase 2 Task 3.4)
 - **Type**: Feature
 - **Scope**: `sql/migrations/001_futuremart_oltp_schema.sql` (new); `project_docs/02_information_and_data_architecture/{02_logical_data_model,03_source_to_target_and_data_migration}.md`; `project_docs/04_technical_and_infrastructure_architecture/01_oltp_database_architecture.md`; `project_docs/01_business_architecture_and_requirements/02_business_process_and_data_flow_requirements.md`
