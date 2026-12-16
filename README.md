@@ -72,7 +72,10 @@ Containerized_PostgreSQL_DB_setup/
 │   ├── 03_application_and_integration_architecture/
 │   └── 04_technical_and_infrastructure_architecture/
 ├── tests/                        # Automated unit & integration tests
-│   └── test_oltp_mvc.py
+│   ├── FutureMart OLTP Validation Tests.sql  # Unified SQL transactional validation suite
+│   ├── run_sql_tests.ps1         # Cross-platform SQL test runner (Podman/Docker)
+│   ├── test_oltp_mvc.py          # MVC application & checkout workflow tests
+│   └── test_seed_data.py         # DB pre-flight schema & seeder verification tests
 ├── utils/                        # Shared DB connection & logging utilities
 │   ├── DB_SetUp.py
 │   ├── config.py
@@ -185,7 +188,12 @@ Get-Content "tests/FutureMart OLTP Validation Tests.sql" | podman exec -i future
 Detailed enterprise architecture documents are located in [`project_docs/`](project_docs/README.md):
 
 - [Business Architecture & Merger Context](project_docs/01_business_architecture_and_requirements/01_merger_context_and_business_drivers.md)
+- [Business Process & Data Flow Requirements](project_docs/01_business_architecture_and_requirements/02_business_process_and_data_flow_requirements.md)
 - [Conceptual Data Model](project_docs/02_information_and_data_architecture/01_conceptual_data_model.md)
 - [Logical Data Model & 13-Entity ERD](project_docs/02_information_and_data_architecture/02_logical_data_model.md)
+- [Source-to-Target Data Migration Mapping](project_docs/02_information_and_data_architecture/03_source_to_target_and_data_migration.md)
 - [Integration & Event Flows](project_docs/03_application_and_integration_architecture/01_integration_and_event_flows.md)
+- [MVC Operational Workflows & Sequence Diagrams](project_docs/03_application_and_integration_architecture/02_mvc_operational_workflows_architecture.md)
+- [MVC Design Pattern Production Rationale & ADR](project_docs/03_application_and_integration_architecture/03_mvc_design_pattern_rationale.md)
 - [PostgreSQL OLTP Database Architecture](project_docs/04_technical_and_infrastructure_architecture/01_oltp_database_architecture.md)
+- [Data Governance, Security & RBAC](project_docs/04_technical_and_infrastructure_architecture/02_data_governance_and_security.md)

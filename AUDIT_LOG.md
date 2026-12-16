@@ -1,5 +1,14 @@
 # Audit Log
 
+## 2026-12-16 - Docs: Complete Enterprise Architecture & Repository Documentation Alignment
+- **Type**: Docs
+- **Scope**: `README.md`, `project_docs/README.md`, `AUDIT_LOG.md`.
+- **Summary**: Comprehensive review and alignment of all repository and project documentation:
+  1. **Directory Tree Synchronization**: Updated `README.md` directory structure to reflect all current test suites (`FutureMart OLTP Validation Tests.sql`, `run_sql_tests.ps1`, `test_oltp_mvc.py`, `test_seed_data.py`).
+  2. **Architecture Documentation Matrix**: Added complete cross-links across all 10 architecture documents in `project_docs/` covering Business, Conceptual/Logical Data Models, Migration, Integration, MVC Workflows, ADR Rationale, Database Topology, and Data Governance.
+  3. **Verification**: Checked markdown link validity and verified all test suites.
+- **Verification**: Executed `python -m unittest discover -s tests` (11/11 tests pass) and `.\tests\run_sql_tests.ps1` (10/10 tests pass).
+
 ## 2026-12-16 - Refactor/Test: Consolidated Single-File SQL Integration & Validation Suite
 - **Type**: Refactor / Test
 - **Scope**: `tests/FutureMart OLTP Validation Tests.sql` (retained & verified); removed `tests/01_verify_schema_and_tables.sql` and `tests/02_verify_data_and_constraints.sql`; updated `tests/run_sql_tests.ps1` and `README.md`.
