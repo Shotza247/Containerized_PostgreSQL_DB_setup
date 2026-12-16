@@ -20,7 +20,70 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - futuremart_net
+
+  marquez_db:
+    image: postgres:15-alpine
+    container_name: marquez-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${MARQUEZ_DB:-marquez}
+      POSTGRES_USER: ${MARQUEZ_USER:-marquez}
+      POSTGRES_PASSWORD: ${MARQUEZ_PASSWORD:-marquez}
+    ports:
+      - "${MARQUEZ_DB_PORT:-5433}:5432"
+    volumes:
+      - marquez_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${MARQUEZ_USER:-marquez} -d ${MARQUEZ_DB:-marquez}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - futuremart_net
+
+  marquez_api:
+    image: marquezproject/marquez:0.48.0
+    container_name: marquez-api
+    restart: unless-stopped
+    environment:
+      MARQUEZ_PORT: 5000
+      MARQUEZ_ADMIN_PORT: 5001
+      DB_HOST: marquez_db
+      DB_PORT: 5432
+      DB_NAME: ${MARQUEZ_DB:-marquez}
+      DB_USER: ${MARQUEZ_USER:-marquez}
+      DB_PASSWORD: ${MARQUEZ_PASSWORD:-marquez}
+    ports:
+      - "${MARQUEZ_API_PORT:-5000}:5000"
+      - "${MARQUEZ_ADMIN_PORT:-5001}:5001"
+    depends_on:
+      marquez_db:
+        condition: service_healthy
+    networks:
+      - futuremart_net
+
+  marquez_web:
+    image: marquezproject/marquez-web:0.48.0
+    container_name: marquez-web
+    restart: unless-stopped
+    environment:
+      MARQUEZ_HOST: marquez_api
+      MARQUEZ_PORT: 5000
+    ports:
+      - "${MARQUEZ_WEB_PORT:-3000}:3000"
+    depends_on:
+      - marquez_api
+    networks:
+      - futuremart_net
+
+networks:
+  futuremart_net:
+    driver: bridge
 
 volumes:
   pgdata:
+    driver: local
+  marquez_pgdata:
     driver: local
