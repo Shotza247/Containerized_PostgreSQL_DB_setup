@@ -8,6 +8,9 @@ from controllers.order_controller import (
     EmptyCartError,
     InvalidProductError,
     InvalidChannelConfigurationError,
+    InvalidCurrencyError,
+    InvalidDiscountError,
+    CustomerNotFoundError,
     StockReservationError,
 )
 
@@ -21,5 +24,8 @@ __all__ = [
     "EmptyCartError",
     "InvalidProductError",
     "InvalidChannelConfigurationError",
+    "InvalidCurrencyError",
+    "InvalidDiscountError",
+    "CustomerNotFoundError",
     "StockReservationError",
 ]

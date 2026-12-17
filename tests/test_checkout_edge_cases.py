@@ -9,6 +9,9 @@ from controllers.order_controller import (
     EmptyCartError,
     InvalidProductError,
     InvalidChannelConfigurationError,
+    InvalidCurrencyError,
+    InvalidDiscountError,
+    CustomerNotFoundError,
     StockReservationError,
 )
 from models.catalog import Product
@@ -146,6 +149,81 @@ class TestCheckoutEdgeCasesUnit(unittest.TestCase):
         self.mock_conn.rollback.assert_called_once()
         mock_emitter.fail_job.assert_called_once()
 
+    @patch("controllers.order_controller.default_emitter")
+    def test_invalid_currency_code_raises_invalid_currency_error(self, mock_emitter):
+        mock_emitter.start_job.return_value = "run-curr-err"
+        controller = OrderController(self.mock_conn)
+
+        with self.assertRaises(InvalidCurrencyError) as ctx:
+            controller.checkout(
+                customer_id=1,
+                location_id=1,
+                purchase_channel="WEB",
+                currency_code="ZARR",  # 4 characters instead of 3
+                cart_items=[{"product_id": 1, "quantity": 1}],
+            )
+
+        self.assertIn("must be 3-letter ISO-4217", str(ctx.exception))
+
+    @patch("controllers.order_controller.default_emitter")
+    def test_invalid_channel_enum_raises_channel_error(self, mock_emitter):
+        mock_emitter.start_job.return_value = "run-chan-err"
+        controller = OrderController(self.mock_conn)
+
+        with self.assertRaises(InvalidChannelConfigurationError) as ctx:
+            controller.checkout(
+                customer_id=1,
+                location_id=1,
+                purchase_channel="FAX",  # Invalid channel
+                currency_code="ZAR",
+                cart_items=[{"product_id": 1, "quantity": 1}],
+            )
+
+        self.assertIn("Invalid purchase channel 'FAX'", str(ctx.exception))
+
+    @patch("controllers.order_controller.default_emitter")
+    def test_nonexistent_customer_raises_customer_not_found_error(self, mock_emitter):
+        mock_emitter.start_job.return_value = "run-cust-err"
+        controller = OrderController(self.mock_conn)
+        controller.party_repo.get_customer_by_id = MagicMock(return_value=None)
+
+        with self.assertRaises(CustomerNotFoundError) as ctx:
+            controller.checkout(
+                customer_id=999999,
+                location_id=1,
+                purchase_channel="WEB",
+                currency_code="ZAR",
+                cart_items=[{"product_id": 1, "quantity": 1}],
+            )
+
+        self.assertIn("Customer ID 999999 does not exist", str(ctx.exception))
+
+    @patch("controllers.order_controller.default_emitter")
+    def test_excessive_discount_raises_invalid_discount_error(self, mock_emitter):
+        mock_emitter.start_job.return_value = "run-disc-err"
+        controller = OrderController(self.mock_conn)
+
+        controller.inventory_repo.get_inventory_for_update = MagicMock(
+            return_value=InventoryItem(inventory_id=1, product_id=1, location_id=1, quantity_on_hand=10, quantity_reserved=0)
+        )
+        controller.inventory_repo.reserve_stock = MagicMock(return_value=True)
+        controller.catalog_repo.get_product_by_id = MagicMock(
+            return_value=Product(
+                product_id=1, category_id=1, sku="SKU-1", product_name="Item", current_list_price=Decimal("100.00")
+            )
+        )
+
+        with self.assertRaises(InvalidDiscountError) as ctx:
+            controller.checkout(
+                customer_id=None,
+                location_id=1,
+                purchase_channel="WEB",
+                currency_code="ZAR",
+                cart_items=[{"product_id": 1, "quantity": 1, "discount": Decimal("150.00")}],
+            )
+
+        self.assertIn("cannot be negative or exceed line total", str(ctx.exception))
+
 
 class TestCheckoutIntegrationRollbackSafety(unittest.TestCase):
     """
@@ -197,6 +275,37 @@ class TestCheckoutIntegrationRollbackSafety(unittest.TestCase):
 
         self.assertEqual(initial_orders, final_orders, "Rollback failed: customer_order count increased.")
         self.assertEqual(initial_payments, final_payments, "Rollback failed: payment count increased.")
+
+    def test_idempotent_checkout_replay(self):
+        """Verifies that re-submitting with the same idempotency_key replays the order without duplicate writes."""
+        controller = OrderController(self.conn)
+        import time
+        test_key = f"IDEMP-KEY-{int(time.time() * 1000)}"
+
+        # 1. First checkout
+        res1 = controller.checkout(
+            customer_id=None,
+            location_id=1,
+            purchase_channel="WEB",
+            currency_code="ZAR",
+            cart_items=[{"product_id": 3, "quantity": 1}],
+            idempotency_key=test_key,
+        )
+        self.assertEqual(res1["status"], "SUCCESS")
+        order_id_1 = res1["order_id"]
+
+        # 2. Second checkout with identical idempotency_key (replay)
+        res2 = controller.checkout(
+            customer_id=None,
+            location_id=1,
+            purchase_channel="WEB",
+            currency_code="ZAR",
+            cart_items=[{"product_id": 3, "quantity": 1}],
+            idempotency_key=test_key,
+        )
+        self.assertEqual(res2["status"], "REPLAY")
+        self.assertTrue(res2["is_idempotent_replay"])
+        self.assertEqual(res2["order_id"], order_id_1)
 
 
 if __name__ == "__main__":

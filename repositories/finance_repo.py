@@ -83,6 +83,33 @@ class FinanceRepository:
                 for r in cursor.fetchall()
             ]
 
+    def get_payment_by_provider_reference(self, provider_reference: str) -> Optional[Payment]:
+        with self.connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT payment_id, order_id, amount, currency_code, payment_status, payment_method, processed_at, provider_reference, updated_at
+                FROM finance.payment
+                WHERE provider_reference = %s
+                ORDER BY payment_id DESC
+                LIMIT 1;
+                """,
+                (provider_reference,),
+            )
+            row = cursor.fetchone()
+            if not row:
+                return None
+            return Payment(
+                payment_id=row[0],
+                order_id=row[1],
+                amount=Decimal(str(row[2])),
+                currency_code=row[3],
+                payment_status=row[4],
+                payment_method=row[5],
+                processed_at=row[6],
+                provider_reference=row[7],
+                updated_at=row[8],
+            )
+
     def update_payment_status(self, payment_id: int, new_status: str) -> bool:
         with self.connection.cursor() as cursor:
             cursor.execute(

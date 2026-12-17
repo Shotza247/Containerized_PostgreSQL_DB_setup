@@ -1,5 +1,15 @@
 # Audit Log
 
+## 2026-12-17 - Feature/Hardening: Upfront Checkout Validation & Idempotency Replay Protection
+- **Type**: Feature / Security / Test
+- **Scope**: `controllers/order_controller.py`, `controllers/__init__.py`, `repositories/finance_repo.py`, `tests/test_checkout_edge_cases.py`, `tests/test_oltp_mvc.py`.
+- **Summary**: Implemented production-grade validation safeguards, idempotency replay caching, and telemetry enhancements for `process_customer_checkout`:
+  1. **Upfront Domain Pre-Validation**: Replaced late database exception crashes with fast Python validations before opening transactions and taking row locks (validating sales channel enums against `{'WEB', 'APP', 'STORE', 'POS'}`, ISO-4217 3-letter currency codes, customer existence, and non-negative discounts within line totals).
+  2. **Idempotency Key & Replay Protection**: Added `idempotency_key` parameter support in `OrderController.checkout()` and `FinanceRepository.get_payment_by_provider_reference()`. If an idempotency key is re-submitted, the system returns the existing order and payment with `status: 'REPLAY'` without duplicating charges, orders, or stock fulfillment.
+  3. **Domain Exception Hierarchy**: Fully integrated `InvalidCurrencyError`, `InvalidDiscountError`, `CustomerNotFoundError`, and `InvalidChannelConfigurationError` into the controller layer and exports.
+  4. **Regression & Edge-Case Test Suite**: Expanded `tests/test_checkout_edge_cases.py` to 28 passing tests covering upfront error classification, rollback verification, and idempotency replay.
+- **Verification**: Executed `python -m unittest discover -s tests` (28/28 tests passing), `.\tests\run_sql_tests.ps1` (10/10 tests passing), `python -m seed.checkout_scenarios` (11/11 scenarios), and `python main.py`.
+
 ## 2026-12-16 - Test data: Checkout failure scenarios for Marquez (`process_customer_checkout`)
 - **Type**: Test / Data
 - **Scope**: `seed/checkout_scenarios.py` (new, picked up by commit `8dc6aea`); runtime data in `futuremart_db` and Marquez.

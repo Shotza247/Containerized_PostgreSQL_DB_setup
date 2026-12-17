@@ -95,8 +95,10 @@ class TestControllersAndWorkflows(unittest.TestCase):
         self.mock_conn.commit.assert_called()
 
     def test_order_checkout_insufficient_stock_rollback(self):
-        # Inventory row returns 2 available units, but customer requests 5
+        # 1. Customer lookup -> Alice (id=1)
+        # 2. Inventory row returns 2 available units, but customer requests 5
         self.mock_cursor.fetchone.side_effect = [
+            (1, "alice@example.com", "Alice Smith", "+27821112233", datetime.now(), datetime.now()),
             (100, 1, 1, 2, 0, datetime.now()),  # inv: on_hand=2, reserved=0
         ]
 
@@ -127,17 +129,18 @@ class TestControllersAndWorkflows(unittest.TestCase):
         # 10. party_repo.get_loyalty_account_by_customer_id -> (10, 1, date, 'ACTIVE', date)
         # 11. party_repo.create_loyalty_transaction -> loyalty_transaction_id=500, date
         self.mock_cursor.fetchone.side_effect = [
-            (100, 1, 1, 10, 0, datetime.now()),
-            (100,),
-            (1, 1, "SKU1", "Laptop", Decimal("1000.00"), True, datetime.now()),
-            (50, datetime.now(), datetime.now()),
-            (200,),
-            (300, datetime.now()),
-            (50,),
-            (100,),
-            (400, datetime.now()),
-            (10, 1, datetime.now(), "ACTIVE", datetime.now()),
-            (500, datetime.now()),
+            (1, "alice@example.com", "Alice Smith", "+27821112233", datetime.now(), datetime.now()),  # customer lookup
+            (100, 1, 1, 10, 0, datetime.now()),  # inv for update
+            (100,),  # reserve stock
+            (1, 1, "SKU1", "Laptop", Decimal("1000.00"), True, datetime.now()),  # product lookup
+            (50, datetime.now(), datetime.now()),  # create order
+            (200,),  # create order item
+            (300, datetime.now()),  # create payment
+            (50,),  # update order status
+            (100,),  # fulfill reserved stock
+            (400, datetime.now()),  # create shipment
+            (10, 1, datetime.now(), "ACTIVE", datetime.now()),  # loyalty lookup
+            (500, datetime.now()),  # create loyalty tx
         ]
 
         controller = OrderController(self.mock_conn)

@@ -35,7 +35,22 @@ class InvalidProductError(CheckoutError):
 
 
 class InvalidChannelConfigurationError(CheckoutError):
-    """Raised when channel requirements (e.g. store location) are violated."""
+    """Raised when channel requirements (e.g. store location or invalid channel enum) are violated."""
+    pass
+
+
+class InvalidCurrencyError(CheckoutError):
+    """Raised when currency code violates ISO-4217 (3-character format)."""
+    pass
+
+
+class InvalidDiscountError(CheckoutError):
+    """Raised when discount is negative or exceeds line total."""
+    pass
+
+
+class CustomerNotFoundError(CheckoutError):
+    """Raised when customer_id does not exist in party.customer."""
     pass
 
 
@@ -61,23 +76,59 @@ class OrderController:
         currency_code: str,
         cart_items: List[Dict[str, Any]],  # [{"product_id": int, "quantity": int, "discount": Decimal}]
         payment_method: str = "CREDIT_CARD",
-        provider_reference: Optional[str] = "AUTH-PROV-1001",
+        provider_reference: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Executes an atomic checkout transaction with OpenLineage tracking:
-        1. Validates channel & origin location constraints.
-        2. Pessimistically locks stock rows (SELECT ... FOR UPDATE) and reserves stock.
-        3. Creates CustomerOrder and OrderItem records.
-        4. Processes and Captures Payment.
-        5. Fulfills reserved stock and creates a Shipment.
-        6. Awards loyalty points if customer has an active loyalty membership.
-        7. Commits the transaction atomically or rolls back on any error.
+        1. Validates channel, currency, discount, and location constraints.
+        2. Idempotency guard: checks if idempotency_key has already been processed.
+        3. Pessimistically locks stock rows (SELECT ... FOR UPDATE) and reserves stock.
+        4. Creates CustomerOrder and OrderItem records.
+        5. Processes and Captures Payment.
+        6. Fulfills reserved stock and creates a Shipment.
+        7. Awards loyalty points if customer has an active loyalty membership.
+        8. Commits the transaction atomically or rolls back on any error.
         """
         if not cart_items:
             raise EmptyCartError("Cart cannot be empty for checkout.")
 
-        if purchase_channel == "STORE" and not location_id:
+        allowed_channels = {"WEB", "APP", "STORE", "POS"}
+        if purchase_channel.upper() not in allowed_channels:
+            raise InvalidChannelConfigurationError(
+                f"Invalid purchase channel '{purchase_channel}'. Must be one of: {', '.join(sorted(allowed_channels))}."
+            )
+
+        if len(currency_code) != 3:
+            raise InvalidCurrencyError(f"Currency code '{currency_code}' is invalid; must be 3-letter ISO-4217 code.")
+
+        if purchase_channel.upper() == "STORE" and not location_id:
             raise InvalidChannelConfigurationError("Store orders require a valid origin location ID.")
+
+        # Customer existence check if customer_id is supplied
+        if customer_id is not None:
+            customer = self.party_repo.get_customer_by_id(customer_id)
+            if not customer:
+                raise CustomerNotFoundError(f"Customer ID {customer_id} does not exist.")
+
+        # Idempotency Replay Guard: check if transaction with idempotency_key already exists
+        if idempotency_key:
+            existing_payment = self.finance_repo.get_payment_by_provider_reference(idempotency_key)
+            if existing_payment:
+                existing_order = self.sales_repo.get_order_by_id(existing_payment.order_id)
+                logger.info(
+                    "Idempotent checkout replay detected for idempotency key '%s'. Returning Order #%s.",
+                    idempotency_key,
+                    existing_payment.order_id,
+                )
+                return {
+                    "status": "REPLAY",
+                    "is_idempotent_replay": True,
+                    "order_id": existing_payment.order_id,
+                    "order": existing_order,
+                    "payment": existing_payment,
+                    "total_amount": existing_payment.amount,
+                }
 
         # Lineage Datasets
         lineage_inputs = [
@@ -131,6 +182,11 @@ class OrderController:
                     raise InvalidProductError(f"Product ID {p_id} is invalid or inactive.")
 
                 unit_price = product.current_list_price
+                if discount < Decimal("0.00") or discount > (Decimal(qty) * unit_price):
+                    raise InvalidDiscountError(
+                        f"Discount amount R{discount} cannot be negative or exceed line total R{Decimal(qty) * unit_price}."
+                    )
+
                 line_item = OrderItem(
                     product_id=p_id,
                     quantity=qty,
@@ -153,6 +209,7 @@ class OrderController:
             assert saved_order.order_id is not None
 
             # 3. Create & Capture Payment in finance schema
+            active_provider_ref = idempotency_key or provider_reference or f"AUTH-{int(datetime.now().timestamp() * 1000)}"
             payment = Payment(
                 order_id=saved_order.order_id,
                 amount=total_amount,
@@ -160,7 +217,7 @@ class OrderController:
                 payment_method=payment_method,
                 payment_status="CAPTURED",
                 processed_at=datetime.now(),
-                provider_reference=provider_reference,
+                provider_reference=active_provider_ref,
             )
             saved_payment = self.finance_repo.create_payment(payment)
 
