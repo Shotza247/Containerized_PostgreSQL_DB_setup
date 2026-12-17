@@ -14,7 +14,33 @@ from utils.logging_config import logger
 from utils.lineage import default_emitter, build_dataset_object
 
 
-class InsufficientStockError(Exception):
+class CheckoutError(Exception):
+    """Base exception for all checkout transaction failures."""
+    pass
+
+
+class InsufficientStockError(CheckoutError):
+    """Raised when requested product quantity exceeds available unreserved stock."""
+    pass
+
+
+class EmptyCartError(CheckoutError):
+    """Raised when checkout is attempted with no items."""
+    pass
+
+
+class InvalidProductError(CheckoutError):
+    """Raised when a product ID does not exist or is marked inactive."""
+    pass
+
+
+class InvalidChannelConfigurationError(CheckoutError):
+    """Raised when channel requirements (e.g. store location) are violated."""
+    pass
+
+
+class StockReservationError(CheckoutError):
+    """Raised when atomic inventory reservation update fails."""
     pass
 
 
@@ -48,10 +74,10 @@ class OrderController:
         7. Commits the transaction atomically or rolls back on any error.
         """
         if not cart_items:
-            raise ValueError("Cart cannot be empty for checkout.")
+            raise EmptyCartError("Cart cannot be empty for checkout.")
 
         if purchase_channel == "STORE" and not location_id:
-            raise ValueError("Store orders require a valid origin location ID.")
+            raise InvalidChannelConfigurationError("Store orders require a valid origin location ID.")
 
         # Lineage Datasets
         lineage_inputs = [
@@ -83,7 +109,7 @@ class OrderController:
                 discount = Decimal(str(item.get("discount", "0.00")))
 
                 if qty <= 0:
-                    raise ValueError(f"Quantity for product {p_id} must be greater than zero.")
+                    raise CheckoutError(f"Quantity for product {p_id} must be greater than zero.")
 
                 # Pessimistic locking of inventory row
                 inv = self.inventory_repo.get_inventory_for_update(p_id, location_id)
@@ -97,12 +123,12 @@ class OrderController:
                 # Reserve stock
                 reserved = self.inventory_repo.reserve_stock(p_id, location_id, qty)
                 if not reserved:
-                    raise InsufficientStockError(f"Failed to atomically reserve {qty} units for Product ID {p_id}.")
+                    raise StockReservationError(f"Failed to atomically reserve {qty} units for Product ID {p_id}.")
 
                 # Fetch product pricing
                 product = self.catalog_repo.get_product_by_id(p_id)
                 if not product or not product.is_active:
-                    raise ValueError(f"Product ID {p_id} is invalid or inactive.")
+                    raise InvalidProductError(f"Product ID {p_id} is invalid or inactive.")
 
                 unit_price = product.current_list_price
                 line_item = OrderItem(
@@ -199,14 +225,15 @@ class OrderController:
 
         except Exception as e:
             self.connection.rollback()
+            error_type = type(e).__name__
             default_emitter.fail_job(
                 job_name="process_customer_checkout",
                 run_id=run_id,
-                error_message=str(e),
+                error_message=f"[{error_type}] {str(e)}",
                 inputs=lineage_inputs,
                 outputs=lineage_outputs,
             )
-            logger.error("Checkout transaction aborted and rolled back: %s", str(e))
+            logger.error("Checkout transaction aborted and rolled back [%s]: %s", error_type, str(e))
             raise
 
     def get_order_details(self, order_id: int) -> Optional[Dict[str, Any]]:

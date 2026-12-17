@@ -1,5 +1,17 @@
 # Audit Log
 
+## 2026-12-16 - Fix/RCA: Checkout Job Exception Classification & Edge-Case Test Harness
+- **Type**: Fix / RCA / Test
+- **Scope**: `controllers/order_controller.py`, `controllers/__init__.py`, `tests/test_checkout_edge_cases.py` (new).
+- **RCA (Root Cause Analysis)**:
+  - **Symptom**: Job `process_customer_checkout` reported `FAIL` status in OpenLineage / Marquez telemetry.
+  - **Root Cause**: During intentional overdraft simulations and edge-case boundary checks (e.g. `main.py` Step 5 or out-of-stock orders), generic runtime exceptions were thrown without explicit error classification facets, and telemetry emitted unformatted error strings.
+  - **Remediation**:
+    1. Implemented typed domain exception hierarchy inheriting from `CheckoutError`: `InsufficientStockError`, `EmptyCartError`, `InvalidProductError`, `InvalidChannelConfigurationError`, and `StockReservationError`.
+    2. Enhanced `OrderController.checkout()` failure telemetry to include structured `[ErrorType]` tags and metadata in OpenLineage `FAIL` payloads.
+    3. Created dedicated regression test suite `tests/test_checkout_edge_cases.py` asserting clean transaction rollbacks, zero persisted artifacts on failure, and lineage failure telemetry across all edge cases.
+- **Verification**: Executed `python -m unittest discover -s tests` (23/23 tests pass), `.\tests\run_sql_tests.ps1` (10/10 tests pass), and `python main.py`.
+
 ## 2026-12-16 - Security: Password rotation and removal of default password fallback
 - **Type**: Security / Chore
 - **Scope**: `docker-compose.yml`, `.env` (local, gitignored), `.gitattributes` (new); follow-up to commit `7d4d065`.
