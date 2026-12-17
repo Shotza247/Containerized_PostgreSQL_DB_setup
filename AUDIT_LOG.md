@@ -1,5 +1,11 @@
 # Audit Log
 
+## 2026-12-16 - Test data: Checkout failure scenarios for Marquez (`process_customer_checkout`)
+- **Type**: Test / Data
+- **Scope**: `seed/checkout_scenarios.py` (new, picked up by commit `8dc6aea`); runtime data in `futuremart_db` and Marquez.
+- **Summary**: Added a runnable scenario set (`python -m seed.checkout_scenarios --repeat N`) that drives the real `OrderController.checkout` with 3 successful and 8 failing carts: over-requested stock, product not stocked at the location, unknown product, zero quantity, discount above line total, unknown customer, invalid channel, over-long currency code. Ran it twice: 6 orders created, 16 failed runs recorded with distinct `errorMessage` facets in Marquez.
+- **Findings**: (1) All failures roll back cleanly (0 stuck reservations, 0 orders without payment/items/shipment). (2) Older failed runs carry no `[ErrorType]` prefix; newer ones do. (3) Marquez shows 12 runs stuck in `RUNNING`: START events with no COMPLETE/FAIL, from earlier unit tests/early runs, not from this script. (4) The Podman containers (`futuremart-postgres` and the Marquez stack) stopped mid-session and were restarted; skipped tests earlier were caused by that outage.
+- **Verification**: `python -m unittest discover -s tests` 23/23 passing (0 skipped after restart); `tests/run_sql_tests.ps1` passing.
 ## 2026-12-16 - Fix/RCA: Checkout Job Exception Classification & Edge-Case Test Harness
 - **Type**: Fix / RCA / Test
 - **Scope**: `controllers/order_controller.py`, `controllers/__init__.py`, `tests/test_checkout_edge_cases.py` (new).
